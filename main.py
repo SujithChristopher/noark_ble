@@ -1,98 +1,56 @@
 import asyncio
-import sys
-from bleak import BleakScanner, BleakClient
-from bleak.backends.device import BLEDevice
+import random
+from bless import (
+    BlessServer,
+    BlessGATTCharacteristic,
+    GATTCharacteristicProperties,
+    GATTAttributePermissions
+)
 
+SERVICE_UUID = "A07498CA-AD5B-474E-940D-16F1FBE7E8CD"
+CHAR_UUID = "51FF12BB-3ED8-46E5-B4F9-D64E2FEC021B"
 
-async def scan_available_devices():
-    """Scan for available BLE devices."""
-    print("🔍 Scanning for available BLE devices...")
-    devices = await BleakScanner.discover(timeout=5.0)
-    
-    if not devices:
-        print("No BLE devices found.")
-        return []
-    
-    print(f"\n✅ Found {len(devices)} device(s):\n")
-    for i, device in enumerate(devices, 1):
-        print(f"{i}. {device.name or 'Unknown'}")
-        print(f"   Address: {device.address}")
-        rssi = getattr(device, 'rssi', None)
-        if rssi is not None:
-            print(f"   RSSI: {rssi}")
-        print()
-    
-    return devices
-
-
-async def scan_paired_devices():
-    """Scan for paired BLE devices (Linux-specific)."""
-    try:
-        import dbus
-        print("🔍 Scanning for paired BLE devices from system...")
-        
-        bus = dbus.SystemBus()
-        manager = dbus.Interface(
-            bus.get_object("org.bluez", "/"),
-            "org.freedesktop.DBus.ObjectManager"
-        )
-        objects = manager.GetManagedObjects()
-        
-        paired_devices = []
-        for path, ifaces in objects.items():
-            device = ifaces.get("org.bluez.Device1")
-            if device and device.get("Paired"):
-                name = device.get("Name", "Unknown")
-                address = device.get("Address")
-                connected = device.get("Connected", False)
-                paired_devices.append({
-                    "name": name,
-                    "address": address,
-                    "connected": connected,
-                    "path": path
-                })
-        
-        if not paired_devices:
-            print("No paired BLE devices found.")
-            return []
-        
-        print(f"\n✅ Found {len(paired_devices)} paired device(s):\n")
-        for i, dev in enumerate(paired_devices, 1):
-            status = "🔗 Connected" if dev["connected"] else "❌ Disconnected"
-            print(f"{i}. {dev['name']} [{status}]")
-            print(f"   Address: {dev['address']}")
-            print(f"   Path: {dev['path']}")
-            print()
-        
-        return paired_devices
-    
-    except ImportError:
-        print("⚠️  dbus module not available. Install with: pip install dbus-python")
-        return []
-    except Exception as e:
-        print(f"⚠️  Could not access paired devices: {e}")
-        return []
-
+def read_request_handler(characteristic: BlessGATTCharacteristic, **kwargs) -> bytearray:
+    """Callback for when a client reads the characteristic."""
+    random_num = random.randint(1, 100)
+    print(f"📡 Client requested data. Sending random number: {random_num}")
+    return str(random_num).encode('utf-8')
 
 async def main():
-    """Main function to scan devices."""
     print("=" * 50)
-    print("BLE Device Scanner")
+    print("BLE Random Number Server")
     print("=" * 50 + "\n")
-    
-    # Scan for available (discoverable) devices
-    await scan_available_devices()
-    
-    print("\n" + "-" * 50 + "\n")
-    
-    # Scan for paired devices (Linux only)
-    if sys.platform in ["linux", "linux2"]:
-        await scan_paired_devices()
-    else:
-        print("⚠️  Paired device scanning is Linux-specific.")
-    
-    print("\n" + "=" * 50)
 
+    server_name = "RPi_Random_Gen"
+    server = BlessServer(name=server_name)
+
+    # ADDED AWAIT HERE
+    await server.add_new_service(SERVICE_UUID)
+
+    initial_value = b"0"
+    
+    # ADDED AWAIT HERE
+    await server.add_new_characteristic(
+        SERVICE_UUID,
+        CHAR_UUID,
+        GATTCharacteristicProperties.read,
+        initial_value,
+        GATTAttributePermissions.readable
+    )
+
+    server.read_request_func = read_request_handler
+
+    print(f"🚀 Starting BLE server...")
+    await server.start()
+    print(f"✅ Now advertising as '{server_name}'")
+    print("🔎 Use a BLE scanner app on your phone to find it.")
+    
+    try:
+        await asyncio.sleep(3600)
+    except KeyboardInterrupt:
+        print("\n❌ Stopping server...")
+    finally:
+        await server.stop()
 
 if __name__ == "__main__":
     asyncio.run(main())
