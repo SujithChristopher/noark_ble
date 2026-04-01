@@ -373,5 +373,5 @@ if __name__ == "__main__":
         CAMERA_CALIB_PATH = (
             r"E:\CMC\pyprojects\programs_rpi\rpi_python\webcam_calib.toml"
         )
-    main = MainClass(cam_calib_path=CAMERA_CALIB_PATH, udp_stream=True)
+    main = MainClass(cam_calib_path=CAMERA_CALIB_PATH, udp_stream=False)
     main.run()
